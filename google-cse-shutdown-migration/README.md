@@ -2,11 +2,11 @@
 
 Google shuts down the Custom Search JSON API on January 1, 2027, and it is already closed to new projects.
 SpecStream serves the same route, the same parameters (`q`, `num`, `start`) and the same reply (`items[].title`, `link`, `snippet`).
-Change the host and the key. Nothing else.
+Change the host and the key. Nothing else: `cx` is accepted and can stay, and the key also works in `X-Goog-Api-Key` or as a Bearer token.
 
 ```diff
 - https://www.googleapis.com/customsearch/v1?key=GOOGLE_KEY&cx=ENGINE_ID&q=...
-+ https://api.specstream.ai/customsearch/v1?key=SPECSTREAM_KEY&q=...
++ https://api.specstream.ai/customsearch/v1?key=SPECSTREAM_KEY&cx=ENGINE_ID&q=...
 ```
 
 $1 per 1,000 searches, on the most accurate web search API in the world.
