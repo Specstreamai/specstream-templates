@@ -1,0 +1,208 @@
+{
+  "name": "Enrich company domains from the live web with SpecStream (Clearbit replacement)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SpecStream\nThe live web data engine.\n\n1. Sign up at https://specstream.ai (new accounts get $2 of credit, no card).\n2. Workspace, Agents & API: create a key (starts with ss_live_).\n3. In n8n add a **Bearer Auth** credential with that key and pick it on every HTTP Request node.\n\nEach domain gets one Search API call (`GET /v1/web-search`, $5 per 1,000) asking for its industry, headcount, headquarters and LinkedIn page, then one Extract API read of its homepage (`POST /v1/extract`, $0.80 per 1,000 pages) for the description and the emails the page prints.\n\nEach fact keeps the page it was read on in `data.answer.page` or `data.sources[].url`.\n\nReplace the list in **Domains** with a Google Sheets, HubSpot or CRM read.",
+        "height": 420,
+        "width": 380
+      },
+      "id": "81c788e7-c686-55a5-9423-e915d6a2450f",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0c3fda5f-939e-5efc-94fe-63a052c75dd7",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ['stripe.com', 'linear.app', 'mistral.ai'].map(domain => ({ json: { domain } }));"
+      },
+      "id": "0c6c1f7f-d091-5982-abc3-646922ace636",
+      "name": "Domains",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.specstream.ai/v1/web-search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.domain }} company industry employees headquarters founded linkedin"
+            },
+            {
+              "name": "passages",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "id": "e7120133-b182-59c8-bf73-4ed379babaf8",
+      "name": "SpecStream: company facts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.specstream.ai/v1/extract",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: ['https://' + $json.domain], format: 'markdown' }) }}"
+      },
+      "id": "23a198bf-7c2c-5638-bf6b-10d4881d0969",
+      "name": "SpecStream: read homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "ec8ee933-ab87-525c-87b0-bddd5b6e4574",
+      "name": "Join",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const domains = $('Domains').all();\nreturn $input.all().map((item, i) => {\n  const d = item.json.data || {};\n  const page = (d.results || [])[0] || {};\n  const sources = d.sources || [];\n  const linkedin = sources.find(s => /linkedin\\.com\\/company\\//.test(s.url || ''));\n  return { json: {\n    domain: domains[i] ? domains[i].json.domain : null,\n    name: page.title || null,\n    description: (page.text || '').slice(0, 600),\n    emails: (page.emails || []).map(e => e.address),\n    linkedin: linkedin ? linkedin.url : null,\n    evidence: (d.passages || []).map(p => ({ text: p.text, url: p.url })).slice(0, 4),\n    sources: sources.slice(0, 5).map(s => s.url),\n  } };\n});"
+      },
+      "id": "31874e7b-477d-51d0-a804-77f73f591fd9",
+      "name": "Company record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Domains": {
+      "main": [
+        [
+          {
+            "node": "SpecStream: company facts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SpecStream: read homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SpecStream: company facts": {
+      "main": [
+        [
+          {
+            "node": "Join",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SpecStream: read homepage": {
+      "main": [
+        [
+          {
+            "node": "Join",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Join": {
+      "main": [
+        [
+          {
+            "node": "Company record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "SpecStream"
+    },
+    {
+      "name": "Enrichment"
+    },
+    {
+      "name": "Sales"
+    }
+  ]
+}

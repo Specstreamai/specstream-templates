@@ -1,0 +1,163 @@
+{
+  "name": "Replace the Google Custom Search JSON API with SpecStream in one node",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SpecStream\nThe live web data engine.\n\n1. Sign up at https://specstream.ai (new accounts get $2 of credit, no card).\n2. Workspace, Agents & API: create a key (starts with ss_live_).\n3. In n8n add a **Bearer Auth** credential with that key and pick it on every HTTP Request node.\n\nGoogle closed the Custom Search JSON API to new projects. This flow keeps Google's request and reply shape: the same `q`, `num`, `start` and the same `items[].title`, `link`, `snippet`. Swap the base address in any old flow from `https://www.googleapis.com` to `https://api.specstream.ai` and it keeps working.\n\nThis node sends the key as `key=` in the address, as Google does: add a **Query Auth** credential with name `key` and your SpecStream key.\n\n$1 per 1,000 searches on this fast route.",
+        "height": 420,
+        "width": 380
+      },
+      "id": "5605a8d1-dd0a-5200-ac8a-744a873c0adb",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "961a2632-577a-5e8e-a349-e76fa50edb9c",
+      "name": "Search request",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eb6d1f03-70e1-5684-bbab-d42582f0f9d9",
+              "name": "q",
+              "value": "latest EU AI Act enforcement guidance",
+              "type": "string"
+            },
+            {
+              "id": "cb336cad-1df1-545c-89ba-8f99badb3362",
+              "name": "num",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1e2a7495-fdd5-5af1-a1a1-f33895dc6a81",
+      "name": "Query",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.specstream.ai/customsearch/v1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "num",
+              "value": "={{ $json.num }}"
+            },
+            {
+              "name": "start",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "id": "17dfb5db-0caa-5a5d-a1f5-67a7da11043a",
+      "name": "SpecStream: Google CSE route",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nreturn items.map((r, i) => ({ json: { rank: i + 1, title: r.title, link: r.link, snippet: r.snippet, displayLink: r.displayLink } }));"
+      },
+      "id": "1102710a-d6a7-5ced-99c5-a9a07d200f17",
+      "name": "One item per result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Search request": {
+      "main": [
+        [
+          {
+            "node": "Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query": {
+      "main": [
+        [
+          {
+            "node": "SpecStream: Google CSE route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SpecStream: Google CSE route": {
+      "main": [
+        [
+          {
+            "node": "One item per result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "SpecStream"
+    },
+    {
+      "name": "Search"
+    },
+    {
+      "name": "Google Custom Search"
+    }
+  ]
+}

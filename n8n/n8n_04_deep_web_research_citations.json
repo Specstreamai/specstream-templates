@@ -1,0 +1,255 @@
+{
+  "name": "Answer a research question from the live web with a cited report (SpecStream Research)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SpecStream\nThe live web data engine.\n\n1. Sign up at https://specstream.ai (new accounts get $2 of credit, no card).\n2. Workspace, Agents & API: create a key (starts with ss_live_).\n3. In n8n add a **Bearer Auth** credential with that key and pick it on every HTTP Request node.\n\nSends the question to `POST /v1/research` and reads `GET /v1/research/{id}` every 20 seconds until `status` is `completed`. The reply holds `report.content` with [1] markers, `report.citations` (each cited sentence with its page and read time) and `report.sources`.\n\n$0.10 quick (about a minute), $0.30 standard (about four), $1.00 deep (about five), taken once when the report is delivered.",
+        "height": 420,
+        "width": 380
+      },
+      "id": "9395aa70-9338-5b48-ae30-77b4f7432f20",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "49e88d70-59de-5369-99ac-d383acd20cf4",
+      "name": "Ask",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bf3db180-ad40-51f1-a997-ad9ffda29407",
+              "name": "input",
+              "value": "Which EU member states have named their national AI Act market surveillance authority, and who is it in each?",
+              "type": "string"
+            },
+            {
+              "id": "2cc071f8-eb35-53b8-9f58-1bd988efadd6",
+              "name": "depth",
+              "value": "standard",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd422f3d-9360-585f-a9da-36aa3dddb8f8",
+      "name": "Question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.specstream.ai/v1/research",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input: $json.input, depth: $json.depth }) }}"
+      },
+      "id": "f9b7fb62-db23-560b-9bd5-94208b0c49c5",
+      "name": "SpecStream: start report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "d85b4a2b-da2f-51e3-929b-1439c7ea00bb",
+      "name": "Wait 20 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.specstream.ai/v1/research/' + (($('SpecStream: start report').first().json.data || $('SpecStream: start report').first().json).id) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "id": "e7b8e94d-22d0-5500-8e32-b14660382d21",
+      "name": "SpecStream: read report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "7a1bc596-40a7-5cd8-b4c7-f96ef783ab77",
+              "leftValue": "={{ ['completed','failed','canceled'].includes(($json.data || $json).status) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7455edca-f212-528f-bd26-ae6629afcb8c",
+      "name": "Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst d = j.data || j;\nconst r = d.report || {};\nreturn [{ json: {\n  status: d.status,\n  report: r.content,\n  citations: (r.citations || []).map(c => ({ n: c.n, passage: c.excerpt, url: c.url, title: c.title, read_at: c.read_at })),\n  sources: (r.sources || []).map(s => s.url || s),\n  price_usd: d.price_usd,\n} }];"
+      },
+      "id": "407d1567-84d5-5bef-a54d-f524821e4e78",
+      "name": "Report with sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "Ask": {
+      "main": [
+        [
+          {
+            "node": "Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question": {
+      "main": [
+        [
+          {
+            "node": "SpecStream: start report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SpecStream: start report": {
+      "main": [
+        [
+          {
+            "node": "Wait 20 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20 s": {
+      "main": [
+        [
+          {
+            "node": "SpecStream: read report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SpecStream: read report": {
+      "main": [
+        [
+          {
+            "node": "Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Completed?": {
+      "main": [
+        [
+          {
+            "node": "Report with sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 20 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "SpecStream"
+    },
+    {
+      "name": "Research"
+    },
+    {
+      "name": "AI"
+    }
+  ]
+}

@@ -1,0 +1,270 @@
+app:
+  name: SpecStream live web research
+  mode: workflow
+  icon: 🔎
+  icon_background: '#FFFFFF'
+  description: 'Answers a question from the live web with SpecStream: the Search API
+    returns the best passages and their pages, and the model answers only from them,
+    with numbered sources.'
+  use_icon_as_answer_icon: false
+kind: app
+version: 0.1.5
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/openai
+workflow:
+  environment_variables:
+  - id: specstream-key
+    name: SPECSTREAM_API_KEY
+    value: ''
+    value_type: secret
+    description: 'SpecStream API key (ss_live_...). New accounts get $2 of credit,
+      no card: specstream.ai'
+  conversation_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    nodes:
+    - id: start
+      type: custom
+      position:
+        x: 30
+        y: 280
+      positionAbsolute:
+        x: 30
+        y: 280
+      width: 244
+      height: 90
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: start
+        title: Question
+        desc: ''
+        selected: false
+        variables:
+        - variable: question
+          label: Question
+          type: paragraph
+          required: true
+          max_length: 2000
+          options: []
+    - id: search
+      type: custom
+      position:
+        x: 330
+        y: 280
+      positionAbsolute:
+        x: 330
+        y: 280
+      width: 244
+      height: 90
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: http-request
+        title: SpecStream Search API
+        desc: GET /v1/web-search with passages
+        method: get
+        url: https://api.specstream.ai/v1/web-search
+        authorization:
+          type: api-key
+          config:
+            type: bearer
+            api_key: '{{#env.SPECSTREAM_API_KEY#}}'
+        headers: ''
+        params: 'q:{{#start.question#}}
+
+          passages:true'
+        body:
+          type: none
+          data: []
+        timeout:
+          max_connect_timeout: 0
+          max_read_timeout: 0
+          max_write_timeout: 0
+        variables: []
+        selected: false
+        ssl_verify: true
+        retry_config:
+          retry_enabled: true
+          max_retries: 3
+          retry_interval: 1000
+    - id: shape
+      type: custom
+      position:
+        x: 630
+        y: 280
+      positionAbsolute:
+        x: 630
+        y: 280
+      width: 244
+      height: 90
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: Evidence and sources
+        desc: ''
+        code_language: python3
+        code: "import json\n\n\ndef main(body: str) -> dict:\n    data = json.loads(body).get('data',\
+          \ {})\n    sources = data.get('sources') or []\n    passages = data.get('passages')\
+          \ or []\n    evidence = '\\n\\n'.join(f\"[{i + 1}] {p.get('text', '')} ({p.get('url',\
+          \ '')})\" for i, p in enumerate(passages))\n    if not evidence:\n     \
+          \   evidence = '\\n\\n'.join(f\"[{i + 1}] {s.get('title', '')}: {s.get('snippet',\
+          \ '')} ({s.get('url', '')})\" for i, s in enumerate(sources[:8]))\n    links\
+          \ = '\\n'.join(f\"[{i + 1}] {s.get('url', '')}\" for i, s in enumerate(sources[:8]))\n\
+          \    return {'evidence': evidence, 'links': links}\n"
+        variables:
+        - variable: body
+          value_selector:
+          - search
+          - body
+        outputs:
+          evidence:
+            type: string
+            children: null
+          links:
+            type: string
+            children: null
+        selected: false
+    - id: answer
+      type: custom
+      position:
+        x: 930
+        y: 280
+      positionAbsolute:
+        x: 930
+        y: 280
+      width: 244
+      height: 90
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: llm
+        title: Answer from the evidence
+        desc: ''
+        selected: false
+        model:
+          provider: langgenius/openai/openai
+          name: gpt-4o-mini
+          mode: chat
+          completion_params:
+            temperature: 0.2
+        prompt_template:
+        - id: sys
+          role: system
+          text: Answer only from the numbered evidence. Put the number of each source
+            after the sentence it supports. If the evidence does not answer the question,
+            say so.
+        - id: usr
+          role: user
+          text: 'Question: {{#start.question#}}
+
+
+            Evidence from the live web:
+
+            {{#shape.evidence#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        vision:
+          enabled: false
+        variables: []
+    - id: end
+      type: custom
+      position:
+        x: 1230
+        y: 280
+      positionAbsolute:
+        x: 1230
+        y: 280
+      width: 244
+      height: 90
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: end
+        title: Answer
+        desc: ''
+        selected: false
+        outputs:
+        - variable: answer
+          value_selector:
+          - answer
+          - text
+        - variable: sources
+          value_selector:
+          - shape
+          - links
+    edges:
+    - id: start-source-search-target
+      source: start
+      sourceHandle: source
+      target: search
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        sourceType: start
+        targetType: http-request
+    - id: search-source-shape-target
+      source: search
+      sourceHandle: source
+      target: shape
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        sourceType: http-request
+        targetType: code
+    - id: shape-source-answer-target
+      source: shape
+      sourceHandle: source
+      target: answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        sourceType: code
+        targetType: llm
+    - id: answer-source-end-target
+      source: answer
+      sourceHandle: source
+      target: end
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        sourceType: llm
+        targetType: end
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.8
