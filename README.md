@@ -4,6 +4,7 @@
 [![SimpleQA Verified 99%](https://img.shields.io/badge/SimpleQA%20Verified-99%25-111111)](https://specstream.ai/benchmarks)
 [![TRACE Extract v6 88.51%](https://img.shields.io/badge/TRACE%20Extract%20v6-88.51%25-111111)](https://specstream.ai/benchmarks)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
+[![SpecStream Authority](https://api.specstream.ai/v1/badge/authority?domain=specstream.ai)](https://specstream.ai/tools/backlink-checker?domain=specstream.ai)
 
 Ready to import workflows for **n8n**, **Open WebUI**, **Dify** and **Activepieces**, built on [SpecStream](https://specstream.ai), the live web data engine.
 Each one searches or reads the live web and returns every value with the page it came from.
