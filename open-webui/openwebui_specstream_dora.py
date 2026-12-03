@@ -3,9 +3,9 @@ title: SpecStream DORA Vendor Check
 author: SpecStream
 author_url: https://specstream.ai
 git_url: https://github.com/Specstreamai/specstream-templates
-description: The live web data engine. Read any vendor's published sub-processor list and get a cited research report on its ICT third parties for your DORA register.
+description: The live web data engine. Get any vendor's subprocessors as DORA Register of Information rows with LEIs, read its published subprocessor list, and get a cited research report on its ICT third parties.
 required_open_webui_version: 0.6.31
-version: 1.0.0
+version: 1.1.0
 license: MIT
 """
 
@@ -32,7 +32,7 @@ def _call(api_key: str, method: str, path: str, body: Optional[dict] = None, tim
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "specstream-open-webui-community/1.0.0",
+            "User-Agent": "specstream-open-webui-community/1.1.0",
         },
     )
     try:
@@ -71,14 +71,38 @@ class Tools:
         self.valves = self.Valves()
         self.citation = False
 
+    async def dora_register_rows(self, vendor_domain: str, __event_emitter__: Any = None) -> str:
+        """
+        Get one ICT vendor's subprocessors as DORA Register of Information rows (EU 2024/2956, templates
+        B_05.01 and B_05.02): each subprocessor with its LEI, country, service scope and source page, plus the
+        vendor's legal name, LEI and ultimate parent LEI from GLEIF.
+
+        :param vendor_domain: The vendor's website domain, for example stripe.com.
+        """
+        domain = vendor_domain.strip().lower().removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0]
+        try:
+            await _status(__event_emitter__, f"Reading the DORA register rows for {domain}")
+            data = await asyncio.to_thread(_call, self.valves.api_key, "GET",
+                                           "/v1/data/dora/subprocessors?" + urllib.parse.urlencode({"domain": domain}))
+            rows = data.get("rows") or []
+            for row in rows:
+                await _cite(__event_emitter__, row.get("source_url"), f"{row.get('subprocessor_name')} ({domain})",
+                            row.get("service_scope") or "")
+            await _status(__event_emitter__, f"{len(rows)} subprocessors found", True)
+            return json.dumps({k: data.get(k) for k in ("regulation", "templates", "provider", "subprocessors_count", "columns", "rows")},
+                              ensure_ascii=False)
+        except RuntimeError as exc:
+            await _status(__event_emitter__, "Lookup failed", True)
+            return json.dumps({"error": str(exc)})
+
     async def read_subprocessor_list(self, url: str, __event_emitter__: Any = None) -> str:
         """
-        Read a vendor's published sub-processor or service provider page live and return its text and links.
+        Read a vendor's published subprocessor or service provider page live and return its text and links.
 
-        :param url: The address of the vendor's sub-processor page.
+        :param url: The address of the vendor's subprocessor page.
         """
         try:
-            await _status(__event_emitter__, "Reading the sub-processor page")
+            await _status(__event_emitter__, "Reading the subprocessor page")
             data = await asyncio.to_thread(_call, self.valves.api_key, "POST", "/v1/extract",
                                            {"urls": [url], "format": "markdown", "include": ["links"]})
             r = (data.get("results") or [{}])[0]
@@ -91,12 +115,12 @@ class Tools:
 
     async def vendor_dora_report(self, vendor: str, __event_emitter__: Any = None) -> str:
         """
-        Write a cited report on one ICT vendor for a DORA register: its sub-processors and their countries,
+        Write a cited report on one ICT vendor for a DORA register: its subprocessors and their countries,
         where it hosts data, its certifications, and recent incidents. Each cited sentence names its page.
 
         :param vendor: The vendor's name or domain.
         """
-        question = (f"For the DORA register of information (EU 2022/2554): list {vendor}'s current sub-processors with "
+        question = (f"For the DORA register of information (EU 2022/2554): list {vendor}'s current subprocessors with "
                     "their service and country, where it stores and processes customer data, its security certifications "
                     "(ISO 27001, SOC 2), and any outage or security incident reported in the last 12 months.")
         try:

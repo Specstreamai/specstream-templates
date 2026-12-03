@@ -3,9 +3,9 @@ title: SpecStream Search
 author: SpecStream
 author_url: https://specstream.ai
 git_url: https://github.com/Specstreamai/specstream-templates
-description: The live web data engine. Search the live web and read pages with the SpecStream Search API and Extract API, with the page and read time behind each result.
+description: The live web data engine. Search the live web, read pages, and look up any domain's authority, backlinks and anchor texts from the SpecStream Link Graph, with the source behind each result.
 required_open_webui_version: 0.6.31
-version: 1.0.0
+version: 1.1.0
 license: MIT
 """
 
@@ -32,7 +32,7 @@ def _call(api_key: str, method: str, path: str, body: Optional[dict] = None, tim
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "specstream-open-webui-community/1.0.0",
+            "User-Agent": "specstream-open-webui-community/1.1.0",
         },
     )
     try:
@@ -66,6 +66,7 @@ class Tools:
         api_key: str = Field(default="", description="SpecStream API key (starts with ss_live_). New accounts get $2 of credit, no card: specstream.ai", json_schema_extra={"input": {"type": "password"}})
         speed: str = Field(default="", description="Leave empty for the default search ($5 per 1,000), or 'fast' ($1 per 1,000).")
         max_sources: int = Field(default=8, description="Most sources handed to the model per search.")
+        max_rows: int = Field(default=20, description="Most referring domains or anchors returned per link lookup (1 to 100).")
 
     def __init__(self):
         self.valves = self.Valves()
@@ -114,4 +115,74 @@ class Tools:
             return json.dumps([{k: r.get(k) for k in ("url", "status", "title", "published", "read_from", "text")} for r in results], ensure_ascii=False)
         except RuntimeError as exc:
             await _status(__event_emitter__, "Read failed", True)
+            return json.dumps({"error": str(exc)})
+
+    def _limit(self) -> int:
+        return max(1, min(100, int(self.valves.max_rows or 20)))
+
+    async def domain_authority(self, domains: str, __event_emitter__: Any = None) -> str:
+        """
+        Get the link authority (0 to 100), global rank, referring domain count and outbound host count
+        of up to 100 domains, from the SpecStream index.
+
+        :param domains: One domain or several separated by commas, for example "stripe.com, adyen.com".
+        """
+        names = [d.strip().lower() for d in domains.replace(" ", ",").split(",") if d.strip()][:100]
+        if not names:
+            return json.dumps({"error": "Give at least one domain."})
+        try:
+            await _status(__event_emitter__, f"Reading authority for {len(names)} domain(s)")
+            data = await asyncio.to_thread(_call, self.valves.api_key, "GET",
+                                           "/v1/authority?" + urllib.parse.urlencode({"domains": ",".join(names)}), None, 30)
+            rows = [{k: r.get(k) for k in ("domain", "known", "domain_authority", "global_rank", "referring_domains", "outbound_hosts")}
+                    for r in (data.get("results") or [])]
+            rows.sort(key=lambda r: -(r.get("domain_authority") or 0))
+            await _status(__event_emitter__, "Authority read", True)
+            return json.dumps({"results": rows}, ensure_ascii=False)
+        except RuntimeError as exc:
+            await _status(__event_emitter__, "Authority read failed", True)
+            return json.dumps({"error": str(exc)})
+
+    async def referring_domains(self, target: str, direction: str = "inbound", __event_emitter__: Any = None) -> str:
+        """
+        List the domains that link to a target domain (inbound), or the domains it links out to (outbound),
+        strongest first, with the total count and the top anchor texts.
+
+        :param target: The domain to look up, for example "linear.app".
+        :param direction: "inbound" for sites linking to the target, "outbound" for sites the target links to.
+        """
+        direction = "outbound" if str(direction).lower().startswith("out") else "inbound"
+        q = {"target": target.strip().lower(), "mode": "domains", "direction": direction, "limit": self._limit()}
+        try:
+            await _status(__event_emitter__, f"Reading {direction} links for {q['target']}")
+            data = await asyncio.to_thread(_call, self.valves.api_key, "GET", "/v1/backlinks?" + urllib.parse.urlencode(q), None, 30)
+            out = {
+                "target": data.get("target"),
+                "direction": data.get("direction"),
+                "authority": data.get("authority"),
+                "counts": data.get("counts"),
+                "referring_domains": [{k: r.get(k) for k in ("domain", "domain_authority", "pages")} for r in (data.get("referring_domains") or [])],
+                "top_anchors": (data.get("top_anchors") or [])[:10],
+            }
+            await _status(__event_emitter__, "Links read", True)
+            return json.dumps(out, ensure_ascii=False)
+        except RuntimeError as exc:
+            await _status(__event_emitter__, "Links read failed", True)
+            return json.dumps({"error": str(exc)})
+
+    async def anchor_texts(self, target: str, __event_emitter__: Any = None) -> str:
+        """
+        Get the anchor texts other sites use to link to a domain, and its most linked pages,
+        ordered by the number of referring domains.
+
+        :param target: The domain to look up, for example "notion.com".
+        """
+        q = {"target": target.strip().lower(), "limit": self._limit()}
+        try:
+            await _status(__event_emitter__, f"Reading anchor texts for {q['target']}")
+            data = await asyncio.to_thread(_call, self.valves.api_key, "GET", "/v1/anchors?" + urllib.parse.urlencode(q), None, 30)
+            await _status(__event_emitter__, "Anchors read", True)
+            return json.dumps(data, ensure_ascii=False)
+        except RuntimeError as exc:
+            await _status(__event_emitter__, "Anchors read failed", True)
             return json.dumps({"error": str(exc)})

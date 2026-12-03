@@ -20,9 +20,9 @@ Get a key at [specstream.ai/workspace](https://specstream.ai/workspace): new acc
 | [`n8n_03_eu_dora_subprocessor_monitor.json`](n8n/n8n_03_eu_dora_subprocessor_monitor.json) | n8n | Watch vendors' sub-processor lists daily for DORA and GDPR, alert in Slack |
 | [`n8n_04_deep_web_research_citations.json`](n8n/n8n_04_deep_web_research_citations.json) | n8n | A cited research report from the live web for any question |
 | [`n8n_05_competitor_pricing_change_radar.json`](n8n/n8n_05_competitor_pricing_change_radar.json) | n8n | A Slack alert when a competitor changes its pricing page |
-| [`openwebui_specstream_search.py`](open-webui/openwebui_specstream_search.py) | Open WebUI | Search the live web and read pages, with the source of each result |
+| [`openwebui_specstream_search.py`](open-webui/openwebui_specstream_search.py) | Open WebUI | Search the live web, read pages, and look up any domain's authority, backlinks and anchor texts from the Link Graph |
 | [`openwebui_specstream_find.py`](open-webui/openwebui_specstream_find.py) | Open WebUI | Deep Search: every match on the live web as structured rows |
-| [`openwebui_specstream_dora.py`](open-webui/openwebui_specstream_dora.py) | Open WebUI | DORA vendor check: a cited report on a vendor's ICT third parties |
+| [`openwebui_specstream_dora.py`](open-webui/openwebui_specstream_dora.py) | Open WebUI | DORA vendor check: a vendor's subprocessors as Register of Information rows with LEIs, and a cited report on its ICT third parties |
 | [`dify_specstream_research.yml`](dify/dify_specstream_research.yml) | Dify | A research workflow that answers with a cited report |
 | [`activepieces_specstream_search.json`](activepieces/activepieces_specstream_search.json) | Activepieces | Webhook to live web answer with sources, posted to Slack |
 
