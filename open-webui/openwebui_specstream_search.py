@@ -156,6 +156,11 @@ class Tools:
         try:
             await _status(__event_emitter__, f"Reading {direction} links for {q['target']}")
             data = await asyncio.to_thread(_call, self.valves.api_key, "GET", "/v1/backlinks?" + urllib.parse.urlencode(q), None, 30)
+            if direction == "outbound":
+                out = {"target": data.get("target"), "direction": "outbound", "total_hosts": data.get("total_hosts"),
+                       "hosts": data.get("hosts") or []}
+                await _status(__event_emitter__, "Links read", True)
+                return json.dumps(out, ensure_ascii=False)
             out = {
                 "target": data.get("target"),
                 "direction": data.get("direction"),
